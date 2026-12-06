@@ -195,3 +195,7 @@ The stream is the camera's own 1920x1080 at 10 frames per second with AAC audio.
 
 - [indiefan/home_assistant_nanit](https://github.com/indiefan/home_assistant_nanit) for the bridge that makes any of this possible.
 - [Scrypted](https://www.scrypted.app) for the WebRTC path to Google Home.
+
+## License
+
+[MIT](LICENSE)
