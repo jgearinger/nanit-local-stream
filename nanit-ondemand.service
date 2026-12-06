@@ -1,0 +1,23 @@
+[Unit]
+Description=Nanit camera on-demand listener (starts the Nanit bridge when a viewer connects)
+# On Synology DSM 7 the Docker service is pkg-ContainerManager-dockerd.service.
+# On other Linux systems use docker.service instead.
+After=network-online.target pkg-ContainerManager-dockerd.service
+Wants=pkg-ContainerManager-dockerd.service
+
+[Service]
+# LAN address of the machine running this (the address viewers and the camera can reach)
+Environment=LISTEN_IP=192.168.1.10
+Environment=LISTEN_PORT=1936
+Environment=BRIDGE_PORT=1937
+# Synology's Container Manager installs docker here; elsewhere plain "docker" is usually fine
+Environment=DOCKER=/usr/local/bin/docker
+Environment=CONTAINER=nanit
+Environment=IDLE=180
+Environment=LOGFILE=/volume1/docker/nanit/ondemand.log
+ExecStart=/usr/bin/python3 /volume1/docker/nanit/ondemand.py
+Restart=always
+RestartSec=10
+
+[Install]
+WantedBy=multi-user.target
