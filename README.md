@@ -122,7 +122,7 @@ systemctl daemon-reload
 systemctl enable --now nanit-ondemand
 ```
 
-(On a regular Linux distribution the unit goes in `/etc/systemd/system/` and the Docker service is `docker.service`.)
+(On a regular Linux distribution the unit goes in `/etc/systemd/system/`.)
 
 What it does:
 

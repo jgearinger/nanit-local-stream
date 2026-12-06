@@ -1,9 +1,9 @@
 [Unit]
 Description=Nanit camera on-demand listener (starts the Nanit bridge when a viewer connects)
-# On Synology DSM 7 the Docker service is pkg-ContainerManager-dockerd.service.
-# On other Linux systems use docker.service instead.
-After=network-online.target pkg-ContainerManager-dockerd.service
-Wants=pkg-ContainerManager-dockerd.service
+# Do not order this after the Docker service. On Synology DSM 7 that deadlocks
+# shutdown (the NAS stops its services and then never reboots). The listener
+# does not need Docker until a viewer connects.
+After=network-online.target
 
 [Service]
 # LAN address of the machine running this (the address viewers and the camera can reach)
