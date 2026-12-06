@@ -16,6 +16,7 @@ import asyncio
 import logging
 import logging.handlers
 import os
+import sys
 import time
 
 LISTEN_IP = os.environ["LISTEN_IP"]                      # LAN address of this machine
@@ -213,6 +214,63 @@ async def handle(reader, writer):
             schedule_idle()
 
 
+# --- camera on/off switch (same switch as the Nanit app) ----------------------
+# GET /camera -> "on" or "off";  POST /camera with body "on" or "off" switches it.
+# Local only: meant for Home Assistant running on this machine.
+CONTROL = ("127.0.0.1", int(os.environ.get("CONTROL_PORT", "1938")))
+CAMERA = [sys.executable, os.path.join(os.path.dirname(os.path.abspath(__file__)), "camera.py")]
+STATE_TTL = 240   # seconds a state reading is reused, so polling does not keep opening connections
+
+
+class Cam:
+    state = None
+    at = 0.0
+    lock = None
+
+
+async def camera(action):
+    async with Cam.lock:
+        if action == "state" and Cam.state and time.time() - Cam.at < STATE_TTL:
+            return Cam.state
+        p = await asyncio.create_subprocess_exec(
+            *CAMERA, action, stdout=asyncio.subprocess.PIPE, stderr=asyncio.subprocess.PIPE)
+        out, err = await p.communicate()
+        if p.returncode:
+            log.warning("camera %s failed: %s", action, err.decode(errors="replace").strip())
+            return None
+        Cam.state, Cam.at = out.decode().strip(), time.time()
+        if action != "state":
+            log.info("camera switched %s", Cam.state)
+            if Cam.state == "on":
+                S.fails = 0          # let the next viewer try straight away
+        return Cam.state
+
+
+async def control(reader, writer):
+    code, text = "400 Bad Request", "use GET /camera, or POST /camera with on or off"
+    try:
+        head = await asyncio.wait_for(reader.readuntil(b"\r\n\r\n"), 5)
+        method, path = head.split(b" ", 2)[:2]
+        length = 0
+        for line in head.split(b"\r\n")[1:]:
+            if line.lower().startswith(b"content-length:"):
+                length = int(line.split(b":", 1)[1])
+        body = (await asyncio.wait_for(reader.readexactly(length), 5)).decode().strip().lower() if 0 < length < 16 else ""
+        action = "state" if method == b"GET" else body if method == b"POST" and body in ("on", "off") else None
+        if path == b"/camera" and action:
+            state = await camera(action)
+            code, text = ("200 OK", state) if state else ("502 Bad Gateway", "camera did not answer")
+    except Exception as e:
+        log.warning("control request failed: %r", e)
+    try:
+        writer.write(("HTTP/1.1 %s\r\nContent-Type: text/plain\r\nContent-Length: %d\r\nConnection: close\r\n\r\n%s"
+                      % (code, len(text), text)).encode())
+        await writer.drain()
+    except Exception:
+        pass
+    writer.close()
+
+
 async def main():
     global lock, publishing
     lock = asyncio.Lock()
@@ -220,6 +278,8 @@ async def main():
     # nothing should be connected to Nanit until a viewer asks
     await docker("exec", NAME, "sh", "-c", "kill $(pidof nanit) 2>/dev/null; true")
     server = await asyncio.start_server(handle, *LISTEN)
+    Cam.lock = asyncio.Lock()
+    switch = await asyncio.start_server(control, *CONTROL)
     log.info("listening on %s:%d, bridge at %s:%d", *LISTEN, *BRIDGE)
     async with server:
         await server.serve_forever()

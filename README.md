@@ -158,6 +158,34 @@ Why those arguments matter:
 | `-analyzeduration 1000000` | **Slow start.** Limits ffmpeg's up-front stream analysis to one second. It took 4.4 s by default and 1.5 s with this. |
 | `-re` | Releases packets on their timestamps instead of in the Wi-Fi-sized clumps the camera delivers. Optional; it made video delivery more even. |
 
+### 4. Optional: turn the camera on and off without the Nanit app
+
+[`camera.py`](camera.py) flips the same on/off switch as the Nanit app (the camera calls it sleep mode). It reuses the bridge's `session.json`, needs only Python 3, and renews the sign-in token itself when it has expired.
+
+```bash
+cp camera.py /volume1/docker/nanit/camera.py
+python3 /volume1/docker/nanit/camera.py state   # prints on or off
+python3 /volume1/docker/nanit/camera.py on
+python3 /volume1/docker/nanit/camera.py off
+```
+
+With Option B, the listener also serves this on `127.0.0.1:1938` (local only) when `camera.py` sits next to it: `GET /camera` returns `on` or `off`, and `POST /camera` with the body `on` or `off` switches it. Home Assistant on the same machine can use that as a switch, and share the switch with Google Home or Alexa:
+
+```yaml
+switch:
+  - platform: rest
+    name: Crib Camera
+    unique_id: nanit_crib_camera_power
+    resource: http://127.0.0.1:1938/camera
+    body_on: "on"
+    body_off: "off"
+    is_on_template: "{{ value == 'on' }}"
+    timeout: 30
+    scan_interval: 300
+```
+
+The state is read from the camera at most once every four minutes, so a change made in the Nanit app can take a few minutes to show up in Home Assistant. This is the one place Home Assistant is useful in this setup; the video path still does not need it.
+
 ## Results
 
 Measured on my network with a browser as the viewer (it receives the same WebRTC stream as the display):
@@ -174,7 +202,7 @@ The stream is the camera's own 1920x1080 at 10 frames per second with AAC audio.
 ## Limits and things to know
 
 - **App connections are limited.** With the Nanit app open on several devices the camera refuses the bridge (`Number of Mobile App connections above limit`). With the app open on a phone and a laptop, the bridge still got in and all three streamed at once. I did not find the exact limit. Every Google Home viewer shares the bridge's single connection, so extra displays do not count against it.
-- **Camera switched off in the app.** The camera stays on Wi-Fi, accepts the request and sends nothing. The listener logs this as "camera sent no video" and retries later.
+- **Camera switched off in the app.** The camera stays on Wi-Fi, accepts the request and sends nothing. The listener logs this as "camera sent no video" and retries later. [Step 4](#4-optional-turn-the-camera-on-and-off-without-the-nanit-app) adds a switch for this.
 - **Nanit's cloud must be reachable** to start a stream. Once the video is flowing it is LAN only.
 - **Scrypted re-encodes for Google viewers.** For Google Home it converts the video (to 960 pixels wide in my case) and the audio to Opus per viewer. That used roughly a third of one core on a low-end Celeron.
 - **Alexa is untested.** Scrypted has an Alexa plugin and the camera side would be identical, but I have only run this with Google Home.
