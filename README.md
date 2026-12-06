@@ -171,13 +171,6 @@ Measured on my network with a browser as the viewer (it receives the same WebRTC
 
 The stream is the camera's own 1920x1080 at 10 frames per second with AAC audio.
 
-## If starts are still slow
-
-Two network faults cost me more time than anything in the camera path. Both are worth ruling out.
-
-- **Slow DNS.** My router was forwarding lookups to a DNS server that no longer existed, so every lookup took exactly one second. The bridge does a lookup when it signs in and Scrypted does two for every viewer. Test with `dig` against your router; an answer should take tens of milliseconds.
-- **A machine on two networks.** My NAS has one port on the home LAN and one on a second network, with its default route on the second. Scrypted checks its public address (STUN) from each of its addresses when a viewer connects; from the LAN address the reply never came back, and every stream start waited out a 5-second timeout. The fix was to give the LAN port its own gateway and enable per-interface routing (on Synology: a gateway on that port plus *Enable multiple gateways* under Control Panel → Network → General → Advanced Settings).
-
 ## Limits and things to know
 
 - **App connections are limited.** With the Nanit app open on several devices the camera refuses the bridge (`Number of Mobile App connections above limit`). With the app open on a phone and a laptop, the bridge still got in and all three streamed at once. I did not find the exact limit. Every Google Home viewer shares the bridge's single connection, so extra displays do not count against it.
@@ -194,7 +187,7 @@ Two network faults cost me more time than anything in the camera path. Both are 
 | Bridge logs `Local streaming successfully requested`, then nothing | Camera is switched off in the Nanit app, or it cannot reach the address and port in `NANIT_RTMP_ADDR`. |
 | `Forbidden: Number of Mobile App connections above limit` | Too many devices have the Nanit app open. Close it on all but one. |
 | Picture is fine, audio drops out | `-max_delay 0` is missing, or it is placed before the `-i` URL. |
-| First tap on the display times out, second works | Cold start is too slow. Check the DNS and routing notes above, and that prebuffer is not fighting the listener. |
+| First tap on the display times out, second works | Cold start is too slow. Check that the `-analyzeduration` argument is in place and that prebuffer is not fighting the listener. |
 | Viewer connects to the listener and gets nothing | Port mapping. The container must publish the same port that `NANIT_RTMP_ADDR` names. |
 | Bridge cannot sign in | `session.json` is missing or expired. Run the sign-in step again. |
 
